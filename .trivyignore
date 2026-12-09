@@ -7,3 +7,22 @@
 # build config, never attacker-supplied input, so the ReDoS is not reachable
 # through this repo. Remove this line once a fixed release is published.
 CVE-2026-112366
+
+# CVE-2026-140044 - BusyBox httpd information disclosure when started under
+# OpenRC without an explicit document root/reduced-privilege user. busybox
+# is present only as a base-layer Alpine utility in our eclipse-temurin:
+# 25-jre-alpine runtime images (every service Dockerfile); none of them run
+# OpenRC or start busybox's httpd, so the vulnerable startup path never
+# executes. Remove once eclipse-temurin ships a rebuilt image with a patched
+# busybox-extras-openrc.
+CVE-2026-140044
+
+# CVE-2026-107494 / CVE-2026-124709 - OpenSSL QUIC-stack denial-of-service
+# (unbounded frame queueing / memory leak in stream handling). Both require
+# an application that runs a QUIC server over OpenSSL. Every ShopVerse
+# service is a plain Spring Boot HTTP/TLS service; none implement or expose
+# a QUIC server, so the vulnerable code path is unreachable. libssl3/
+# libcrypto3 here are base-layer packages in eclipse-temurin:25-jre-alpine.
+# Remove once eclipse-temurin ships a rebuilt image with patched OpenSSL.
+CVE-2026-107494
+CVE-2026-124709
