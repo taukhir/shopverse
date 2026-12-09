@@ -1,5 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { AdminHeaderComponent } from '../../layouts/admin-header/admin-header.component';
+import { AdminPageHeaderComponent } from '../../shared/ui-state/admin-page-header.component';
+import { AdminTablePaginationComponent } from '../../shared/ui-state/admin-table-pagination.component';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -13,11 +15,12 @@ import { LoadingSkeletonComponent } from '../../shared/ui-state/loading-skeleton
 import { ServiceNoticeComponent } from '../../shared/ui-state/service-notice.component';
 import { compareNumber, compareText, uniqueSorted } from '../../shared/utils/collection';
 import { formatInr } from '../../shared/utils/formatters';
+import { statusTone as getStatusTone } from '../../shared/utils/status-tone';
 import { Payment, PaymentAction, PaymentApiService } from './payment-api.service';
 
 @Component({
   selector: 'app-payment-admin',
-  imports: [AdminHeaderComponent, DatePipe, EmptyStateComponent, FormsModule, LoadingSkeletonComponent, RouterLink, ServiceNoticeComponent],
+  imports: [AdminHeaderComponent, AdminPageHeaderComponent, AdminTablePaginationComponent, DatePipe, EmptyStateComponent, FormsModule, LoadingSkeletonComponent, RouterLink, ServiceNoticeComponent],
   templateUrl: './payment-admin.component.html',
   styleUrl: './payment-admin.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -143,6 +146,8 @@ export class PaymentAdminComponent {
     return formatInr(value);
   }
 
+  protected statusTone(value: string): string { return getStatusTone(value); }
+
   protected pageLabel(): string {
     const total = this.filteredPayments().length;
     if (!total) return '0 records';
@@ -153,12 +158,18 @@ export class PaymentAdminComponent {
   }
 
   protected changePage(delta: number): void {
-    this.page.set(this.clampedPage(this.page() + delta, this.pageCount()));
+    this.goToPage(this.page() + delta);
+  }
+
+  protected goToPage(target: number): void {
+    this.page.set(this.clampedPage(target, this.pageCount()));
   }
 
   protected logout(): void {
-    this.session.logout(true);
-    this.router.navigateByUrl('/');
+    this.session.logoutFromServer().subscribe({
+      next: () => { this.toast.info('Signed out.'); this.router.navigateByUrl('/'); },
+      error: () => this.toast.error('Sign out failed. Please check your connection and try again.'),
+    });
   }
 
   private runOrderAction(payment: Payment, action: PaymentAction): void {
