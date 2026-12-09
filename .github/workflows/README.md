@@ -15,6 +15,18 @@ manual demonstration, not a second automatic production pipeline.
 | `ci-database-lab.yml` | Disposable database-operations exercises | Weekly/manual; optional analytics |
 | `integration-jenkins.yml` | Submit a demonstration build with an explicit source SHA | Manual only; optional |
 | `sync-dev-with-master.yml` | Merge `master` into `dev` to keep the integration branch current | Master pushes; manual |
+| `commit-message.yml` | Validate every pull request and merge-queue commit subject against `[JIRA-ID] : commit message` | Pull requests; merge queue; manual |
+
+## Commit message format
+
+Commit subjects must use `[JIRA-ID] : commit message`, for example
+`[BUG-003] : cover multi-item checkout`. Pull request and merge-queue checks
+validate every commit in the proposed range, including commits created when a
+local hook is bypassed. To receive the same feedback before creating a commit,
+install the repository hook once with `git config core.hooksPath .githooks`.
+The hook checks the first line of each new commit message. The Jira key pattern
+accepts uppercase project keys followed by a hyphen and an alphanumeric issue
+key (for example `BUG-003`, `FEAT-S`, `FEAT-AJ`, or `PROJ-123`).
 
 Dependabot already updates Actions, Gradle, npm and Docker dependencies. The
 separate monthly `npm update` workflow was removed to avoid overlapping update
@@ -97,7 +109,12 @@ globally without path-aware rules, or unrelated PRs may remain pending.
 Gitleaks scans history with comments and sensitive artifact upload disabled.
 Trivy source/dependency/configuration and container scans block HIGH/CRITICAL findings,
 including unfixed vulnerabilities. SARIF evidence is retained even when scanning
-fails. Container scanning happens on the exact CI image, not a separate rebuild.
+fails. Before the source scan, `ci-security.yml` restores the Maven cache keyed by
+`labs/java-senior/pom.xml` and resolves that lab's dependencies. This supplies local
+POM metadata to Trivy and reuses the cache populated by Java Labs CI. A Maven Central
+HTTP 429 during dependency resolution or Trivy's repository lookup is an incomplete
+security scan, not a clean result; let the rate limit clear and rerun the failed check.
+Container scanning happens on the exact CI image, not a separate rebuild.
 
 CodeQL analyzes Java, JavaScript/TypeScript and Actions source with `security-extended`.
 It runs for public repositories; private repositories require Code Security entitlement
