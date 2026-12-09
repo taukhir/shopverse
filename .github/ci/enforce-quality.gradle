@@ -14,14 +14,17 @@ gradle.allprojects { project ->
         project.spotbugs.excludeFilter = reviewedExceptions
     }
     def generatedRoot = project.layout.buildDirectory.get().asFile.toPath()
-    def hasOwnedJava = !project.fileTree('src') { include '**/*.java' }.isEmpty()
+    // Judge main and test sources separately: an Avro/OpenAPI-only module may own
+    // handwritten contract tests without owning (lintable) main Java.
+    def hasOwnedJava = !project.fileTree('src/main') { include '**/*.java' }.isEmpty()
+    def hasOwnedTestJava = !project.fileTree('src/test') { include '**/*.java' }.isEmpty()
     tasks.configureEach { task ->
         if (task.name.startsWith('checkstyle') || task.name.startsWith('spotbugs')) {
             if (task.hasProperty('ignoreFailures')) {
                 task.ignoreFailures = false
             }
-            // OpenAPI/Avro-only modules have no handwritten Java to lint.
-            if (!hasOwnedJava) {
+            // Generated-only source sets have no handwritten Java to lint.
+            if (task.name.endsWith('Test') ? !hasOwnedTestJava : !hasOwnedJava) {
                 task.enabled = false
             } else if (task.name.startsWith('checkstyle')) {
                 task.exclude { entry -> entry.file.toPath().startsWith(generatedRoot) }
