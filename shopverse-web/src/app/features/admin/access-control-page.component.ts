@@ -10,13 +10,14 @@ import { EmptyStateComponent } from '../../shared/ui-state/empty-state.component
 import { LoadingSkeletonComponent } from '../../shared/ui-state/loading-skeleton.component';
 import { AccessControlApiService, PermissionRecord, PermissionRequest, RoleRecord, RoleRequest } from './access-control-api.service';
 import { AdminHeaderComponent } from '../../layouts/admin-header/admin-header.component';
+import { AdminPageHeaderComponent } from '../../shared/ui-state/admin-page-header.component';
 
 const emptyRole = (): RoleRequest => ({ roleName: '', description: '', permissions: [] });
 const emptyPermission = (): PermissionRequest => ({ permissionName: '', description: '', moduleName: '' });
 
 @Component({
   selector: 'app-access-control-page',
-  imports: [AdminHeaderComponent, EmptyStateComponent, FormsModule, LoadingSkeletonComponent, RouterLink],
+  imports: [AdminHeaderComponent, AdminPageHeaderComponent, EmptyStateComponent, FormsModule, LoadingSkeletonComponent, RouterLink],
   templateUrl: './access-control-page.component.html',
   styleUrl: './access-control-page.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -29,6 +30,7 @@ export class AccessControlPageComponent {
   protected readonly session = inject(SessionService);
   protected readonly roles = signal<RoleRecord[]>([]);
   protected readonly permissions = signal<PermissionRecord[]>([]);
+  protected readonly permissionSearch = signal('');
   protected readonly selectedRoleId = signal<number | null>(null);
   protected readonly loading = signal(true);
   protected readonly savingRole = signal(false);
@@ -50,6 +52,13 @@ export class AccessControlPageComponent {
       groups.set(moduleName, [...(groups.get(moduleName) ?? []), permission]);
     }
     return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
+  });
+  protected readonly permissionCatalogGroups = computed(() => {
+    const query = this.permissionSearch().trim().toLowerCase();
+    return this.permissionGroups().map(([moduleName, permissions]) => [
+      moduleName,
+      permissions.filter((permission) => !query || `${permission.permissionName} ${permission.description ?? ''} ${moduleName}`.toLowerCase().includes(query)),
+    ] as [string, PermissionRecord[]]).filter(([, permissions]) => permissions.length > 0);
   });
 
   constructor() {
@@ -242,7 +251,9 @@ export class AccessControlPageComponent {
   }
 
   protected logout(): void {
-    this.session.logout(true);
-    this.router.navigateByUrl('/');
+    this.session.logoutFromServer().subscribe({
+      next: () => { this.toast.info('Signed out.'); this.router.navigateByUrl('/'); },
+      error: () => this.toast.error('Sign out failed. Please check your connection and try again.'),
+    });
   }
 }

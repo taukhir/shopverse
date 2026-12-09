@@ -10,6 +10,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/feedback/confirm.service';
 import { ToastService } from '../../core/feedback/toast.service';
 import { formatInr } from '../../shared/utils/formatters';
+import { statusTone } from '../../shared/utils/status-tone';
 
 interface OrderItem {
   productId: number;
@@ -80,6 +81,7 @@ interface InventoryReservation {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AdminOrderDetailComponent {
+  protected statusTone(value: string): string { return statusTone(value); }
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -89,7 +91,7 @@ export class AdminOrderDetailComponent {
   protected readonly order = signal<Order | null>(null);
   protected readonly timeline = signal<TimelineEvent[]>([]);
   protected readonly payment = signal<Payment | null>(null);
-  protected readonly reservation = signal<InventoryReservation | null>(null);
+  protected readonly reservations = signal<InventoryReservation[]>([]);
   protected readonly loading = signal(true);
   protected readonly actionLoading = signal(false);
   protected readonly error = signal('');
@@ -219,20 +221,22 @@ export class AdminOrderDetailComponent {
   }
 
   protected logout(): void {
-    this.session.logout(true);
-    this.router.navigateByUrl('/');
+    this.session.logoutFromServer().subscribe({
+      next: () => { this.toast.info('Signed out.'); this.router.navigateByUrl('/'); },
+      error: () => this.toast.error('Sign out failed. Please check your connection and try again.'),
+    });
   }
 
   private loadOperationalState(order: Order): void {
     forkJoin({
       timeline: this.http.get<TimelineEvent[]>(API_PATHS.orders.timeline(order.id)).pipe(catchError(() => of([]))),
       payment: this.http.get<Payment>(API_PATHS.payments.byOrder(order.orderNumber)).pipe(catchError(() => of(null))),
-      reservation: this.http.get<InventoryReservation>(API_PATHS.inventory.reservationByOrder(order.orderNumber)).pipe(catchError(() => of(null))),
+      reservations: this.http.get<InventoryReservation | InventoryReservation[]>(API_PATHS.inventory.reservationByOrder(order.orderNumber)).pipe(catchError(() => of([]))),
     }).subscribe({
-      next: ({ timeline, payment, reservation }) => {
+      next: ({ timeline, payment, reservations }) => {
         this.timeline.set(timeline);
         this.payment.set(payment);
-        this.reservation.set(reservation);
+        this.reservations.set(Array.isArray(reservations) ? reservations : reservations ? [reservations] : []);
         this.loading.set(false);
         this.actionLoading.set(false);
       },
