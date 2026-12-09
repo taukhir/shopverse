@@ -15,8 +15,11 @@ jobs:
     name: Commit Message Format
     # Dependabot authors its own commit subjects ("Bump X from Y to Z") and
     # cannot be made to follow the "[JIRA-ID] : message" convention; skip
-    # rather than permanently fail every dependency-update PR.
-    if: github.actor != 'dependabot[bot]'
+    # rather than permanently fail every dependency-update PR. Checked
+    # against the PR's actual author, not github.actor -- that reflects
+    # whoever re-triggers the check (e.g. an "Update branch" click), which
+    # is almost never dependabot[bot] itself.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout full history
