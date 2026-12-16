@@ -24,6 +24,8 @@ prints its final 160 stdout/stderr lines before the summary.
 | Infrastructure | `integrationTest` | Real MySQL migrations, transaction rollback, outbox persistence, and Kafka publishing through Testcontainers |
 | Smoke | `Smoke-Test.ps1` | Authenticated checkout and SAGA timeline against an already running stack |
 | Full | `Verify-Shopverse.ps1 -Mode Full` | Isolated lightweight Compose stack plus the authenticated SAGA smoke test |
+| Event contract | `./gradlew :shopverse-avro-schemas:test` in `shopverse-common` | Every Avro event schema must stay fully compatible with its committed baseline, and `OrderCreatedEvent` must survive a binary round trip |
+| Load | `dev-tools/testing/load/checkout-load.k6.js` | Manual k6 probe of checkout admission latency and error rate against a running local stack |
 | Web quick | `npm run check:web:quick` in `shopverse-web` | Angular production build, unit tests, mocked E2E, accessibility, and Lighthouse |
 | Full-stack web | `Test-ShopverseFullStack.ps1 -Mode Smoke` | Isolated Docker stack plus API SAGA smoke and real Angular/nginx browser smoke |
 | Release checklist | `Test-ShopverseRelease.ps1 -Mode Full` | One go-live command that runs frontend/docs verification, full-stack verification, and writes a JSON report |
@@ -322,3 +324,43 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\infra\scripts\Smoke-Test.p
 
 Full verification prints container status and only the final 120 log lines on
 failure. Use `-KeepStack` when deeper inspection is required.
+
+## Event Contract Tests
+
+`shopverse-common/shopverse-avro-schemas/src/test/resources/contract-baselines/`
+holds a snapshot of every published event schema. `EventSchemaContractTest`
+fails when a schema in `src/main/avro` is no longer compatible in both directions
+with its snapshot (old consumers reading new events, new consumers reading old
+events), when a schema has no snapshot, or when `OrderCreatedEvent` cannot be
+serialized and read back. A built-in negative test proves the gate rejects a
+breaking change.
+
+To change an event on purpose, complete the producer/consumer compatibility
+review required by `AGENTS.md`, then copy the new schema over its baseline in the
+same change. Run it with `./gradlew :shopverse-avro-schemas:test` from
+`shopverse-common`.
+
+## Checkout Load Test
+
+`dev-tools/testing/load/checkout-load.k6.js` drives real checkouts
+(`POST /api/v1/checkouts`, then `place-order` with a unique `Idempotency-Key`)
+through the gateway at a ramping arrival rate. Run it only against a local or
+disposable stack with a seeded test account:
+
+```powershell
+docker run --rm -i --network host `
+  -e GATEWAY_URL=http://localhost:8080 `
+  -e SHOPVERSE_USER=<seeded-user> -e SHOPVERSE_PASSWORD=<password> `
+  -e PEAK_RPS=10 -e DURATION=2m `
+  grafana/k6 run - < dev-tools/testing/load/checkout-load.k6.js
+```
+
+It reports place-order latency (`shopverse_place_order_duration`), business
+rejections (HTTP 409/422, for example when stock for `PRODUCT_ID` runs out) and
+unexpected failures. Default thresholds (p95 under 1.5 s, p99 under 3 s, no
+unexpected failures, under 5% failed requests) are starting budgets for a laptop
+Compose stack, not measured capacity claims. The SAGA completes asynchronously
+over Kafka, so this measures admission latency, not end-to-end completion;
+check the order timeline and Grafana/Kafka lag dashboards for downstream
+behavior. Publish measured results only after a run on known hardware.
+
